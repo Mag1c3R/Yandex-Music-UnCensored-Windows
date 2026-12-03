@@ -55,25 +55,48 @@ namespace YmucSetup {
             }
         }
 
+        // IShellLinkW + IPersistFile: fully Unicode. WScript.Shell cannot save a Cyrillic file
+        // name on systems whose ANSI code page has no Cyrillic.
         static void CreateShortcut(string path) {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            Type type = Type.GetTypeFromProgID("WScript.Shell");
-            if (type == null) throw new InvalidOperationException("WScript.Shell недоступен.");
-            object shell = Activator.CreateInstance(type), link = null;
+            IShellLinkW link = (IShellLinkW)new ShellLinkObject();
             try {
-                link = type.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { path });
-                Type lt = link.GetType();
-                lt.InvokeMember("TargetPath", BindingFlags.SetProperty, null, link, new object[] { LauncherExe });
-                lt.InvokeMember("Arguments", BindingFlags.SetProperty, null, link, new object[] { "--launch" });
-                lt.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, link, new object[] { Home });
-                lt.InvokeMember("IconLocation", BindingFlags.SetProperty, null, link, new object[] { LauncherExe + ",0" });
-                lt.InvokeMember("Description", BindingFlags.SetProperty, null, link, new object[] { "Яндекс Музыка с модом UnCensored; сама включает мод после обновлений" });
-                lt.InvokeMember("Save", BindingFlags.InvokeMethod, null, link, null);
+                link.SetPath(LauncherExe);
+                link.SetArguments("--launch");
+                link.SetWorkingDirectory(Home);
+                link.SetIconLocation(LauncherExe, 0);
+                link.SetDescription("Яндекс Музыка с модом UnCensored; сама включает мод после обновлений");
+                ((System.Runtime.InteropServices.ComTypes.IPersistFile)link).Save(path, true);
             } finally {
-                if (link != null) Marshal.FinalReleaseComObject(link);
-                Marshal.FinalReleaseComObject(shell);
+                Marshal.FinalReleaseComObject(link);
             }
+            if (!File.Exists(path)) throw new IOException("Ярлык не создан: " + path);
         }
+    }
+
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+    internal class ShellLinkObject { }
+
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+    internal interface IShellLinkW {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int max, IntPtr findData, int flags);
+        void GetIDList(out IntPtr idList);
+        void SetIDList(IntPtr idList);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder name, int max);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string name);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder dir, int max);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string dir);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder args, int max);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string args);
+        void GetHotkey(out short hotkey);
+        void SetHotkey(short hotkey);
+        void GetShowCmd(out int showCmd);
+        void SetShowCmd(int showCmd);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder iconPath, int max, out int icon);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string iconPath, int icon);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string relative, int reserved);
+        void Resolve(IntPtr hwnd, int flags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
     }
 
     internal static class Launcher {

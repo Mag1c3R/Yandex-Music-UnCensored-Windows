@@ -119,8 +119,8 @@ try {
   $deskLnk = $L.GetProperty('DesktopShortcut', $NS).GetValue($null)
   Check ((Test-Path $launcherExe) -and (Sha $launcherExe) -eq (Sha (Resolve-Path $Setup).Path)) 'запускатель скопирован в %LOCALAPPDATA%\YMUC' $launcherExe
   Check ((Test-Path $startLnk) -and (Test-Path $deskLnk)) 'ярлыки «Яндекс Музыка UnCensored»: меню Пуск и рабочий стол'
-  $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($startLnk)
-  Check ($lnk.TargetPath -eq $launcherExe -and $lnk.Arguments -eq '--launch') 'ярлык ведёт на запускатель' "$($lnk.TargetPath) $($lnk.Arguments)"
+  $lnk = (New-Object -ComObject Shell.Application).Namespace((Split-Path $startLnk)).ParseName((Split-Path $startLnk -Leaf)).GetLink
+  Check ($lnk.Path -eq $launcherExe -and $lnk.Arguments -eq '--launch') 'ярлык ведёт на запускатель' "$($lnk.Path) $($lnk.Arguments) / $(Split-Path $startLnk -Leaf)"
   Check ($P::Enable($asar, $exe, $payload, $true) -eq 'enabled') 'мод снова включён перед обновлением приложения'
   $prevInst = Get-YandexInstaller $prevVer $h
   $p = Start-Process $prevInst -ArgumentList '/S' -PassThru; $p.WaitForExit(600000) | Out-Null
