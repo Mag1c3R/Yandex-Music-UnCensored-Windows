@@ -33,7 +33,7 @@ try {
   $yaml = $null
   for ($i = 0; $i -lt 5 -and -not $yaml; $i++) {
     try { $yaml = (Invoke-WebRequest "https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/y/Yandex/Music/$ver/Yandex.Music.installer.yaml" -UseBasicParsing -Headers $raw).Content }
-    catch { Write-Host "manifest retry $i: $_"; Start-Sleep (10 * ($i + 1)) }
+    catch { Write-Host "manifest retry ${i}: $_"; Start-Sleep (10 * ($i + 1)) }
   }
   if ($yaml -is [byte[]]) { $yaml = [Text.Encoding]::UTF8.GetString($yaml) }
   $url = ([regex]::Matches($yaml, 'InstallerUrl:\s*(\S+)') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -match 'x64' } | Select-Object -First 1)
