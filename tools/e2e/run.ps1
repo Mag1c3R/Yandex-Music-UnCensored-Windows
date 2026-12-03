@@ -29,7 +29,13 @@ try {
   $h = @{ 'User-Agent' = 'ymuc-ci' }; if ($env:GH_TOKEN) { $h.Authorization = "Bearer $env:GH_TOKEN" }
   $dirs = Invoke-RestMethod 'https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/y/Yandex/Music' -Headers $h
   $ver = $dirs | Where-Object { $_.type -eq 'dir' -and $_.name -match '^\d+(\.\d+)+$' } | ForEach-Object { $_.name } | Sort-Object { [version]$_ } | Select-Object -Last 1
-  $yaml = (Invoke-WebRequest "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/y/Yandex/Music/$ver/Yandex.Music.installer.yaml" -UseBasicParsing -Headers $h).Content
+  $raw = $h.Clone(); $raw.Accept = 'application/vnd.github.raw'
+  $yaml = $null
+  for ($i = 0; $i -lt 5 -and -not $yaml; $i++) {
+    try { $yaml = (Invoke-WebRequest "https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/y/Yandex/Music/$ver/Yandex.Music.installer.yaml" -UseBasicParsing -Headers $raw).Content }
+    catch { Write-Host "manifest retry $i: $_"; Start-Sleep (10 * ($i + 1)) }
+  }
+  if ($yaml -is [byte[]]) { $yaml = [Text.Encoding]::UTF8.GetString($yaml) }
   $url = ([regex]::Matches($yaml, 'InstallerUrl:\s*(\S+)') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -match 'x64' } | Select-Object -First 1)
   if (-not $url) { $url = [regex]::Match($yaml, 'InstallerUrl:\s*(\S+)').Groups[1].Value }
   $blocks = $yaml -split '(?m)^\s*-\s*Architecture:'
