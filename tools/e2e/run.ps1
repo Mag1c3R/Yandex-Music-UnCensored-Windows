@@ -1,4 +1,4 @@
-# End-to-end check on a real Windows machine (GitHub Actions windows-latest):
+﻿# End-to-end check on a real Windows machine (GitHub Actions windows-latest):
 # installs the official Yandex Music (latest version from the WinGet manifest, hash
 # verified), enables the mod from the EXACT payload embedded in the built setup,
 # starts the app, checks the panel over DevTools, tests update and restore.
