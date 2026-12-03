@@ -21,9 +21,16 @@ namespace YmucSetup {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             try {
+                string[] args = Environment.GetCommandLineArgs();
+                bool launch = false; List<string> extra = new List<string>();
+                for (int i = 1; i < args.Length; i++) {
+                    if (args[i] == "--launch") launch = true;
+                    else if (args[i] == "--") { for (int k = i + 1; k < args.Length; k++) extra.Add(args[k]); break; }
+                }
                 // The EXE owns all mod inputs: never load adjacent or caller-supplied payloads.
                 using (EmbeddedPayload materials = EmbeddedPayload.Open()) {
-                    Application.Run(new SetupForm(materials.Root));
+                    if (launch) Launcher.Run(materials.Root, extra.ToArray());
+                    else Application.Run(new SetupForm(materials.Root));
                 }
             } catch (Exception ex) {
                 MessageBox.Show("Установщик не запущен.\r\n\r\n" + ex.Message, "Yandex Music UnCensored", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -529,11 +536,11 @@ namespace YmucSetup {
             pathBox.Enabled = browse.Enabled = find.Enabled = refresh.Enabled = !busy;
             diagnostics.Enabled = !busy;
             string state = current != null ? current.Status : "";
-            string action = state == "update-ready" ? "Обновить мод" : state == "enabled" ? "Отключить мод" : state == "recovery" ? "Восстановить оригинал" : "Включить мод";
+            string action = state == "update-ready" ? "Обновить мод" : state == "app-updated" ? "Включить мод снова" : state == "enabled" ? "Отключить мод" : state == "recovery" ? "Восстановить оригинал" : "Включить мод";
             toggle.Text = busy ? "Выполняется…" : action;
             toggle.AccessibleName = toggle.Text;
-            toggle.AccessibleDescription = state == "ready-protected" ? ProtectedNotice : state == "update-ready" ? UpdateNotice : consentLabel.Text;
-            toggle.Enabled = !busy && current != null && !String.IsNullOrEmpty(current.Exe) && (state == "ready" || state == "ready-protected" || state == "enabled" || state == "update-ready" || state == "recovery");
+            toggle.AccessibleDescription = state == "ready-protected" || state == "app-updated" ? ProtectedNotice : state == "update-ready" ? UpdateNotice : consentLabel.Text;
+            toggle.Enabled = !busy && current != null && !String.IsNullOrEmpty(current.Exe) && (state == "ready" || state == "ready-protected" || state == "enabled" || state == "update-ready" || state == "app-updated" || state == "recovery");
         }
         void RunAsync(string name, Func<object> work, Action<object, Exception> complete) {
             if (busy) return;
@@ -558,7 +565,8 @@ namespace YmucSetup {
         }
         string InspectState(string asar, string exe) {
             string status = AsarPatcher.ToggleStatus(asar, exe);
-            // Only a byte-exact known predecessor with verified rollback data qualifies.
+            if (status == "modified" && AsarPatcher.ToggleDiagnose(asar, exe).StartsWith("TOGGLE_LIVE_CHANGED", StringComparison.Ordinal)) return "app-updated";
+            // Only a verified enabled mod with a different payload qualifies.
             if (status == "enabled" && AsarPatcher.ToggleUpdateAvailable(asar, exe, payload)) return "update-ready";
             return status;
         }
@@ -612,7 +620,11 @@ namespace YmucSetup {
                 case "enabled":
                     stateTitle.Text = "Мод включён"; stateBadge.Text = "ФАЙЛЫ МОДА ПРОВЕРЕНЫ"; stateBadge.ForeColor = InstallerTheme.Good;
                     stateBody.Text = "Мод установлен в обычной Яндекс Музыке. Отключение восстановит проверенные оригинальные файлы.";
-                    consentLabel.Text = "Профиль и данные аккаунта не меняются. Запускайте Яндекс Музыку как обычно."; break;
+                    consentLabel.Text = "Запускайте через ярлык «Яндекс Музыка UnCensored»: после обновлений Яндекс Музыки он сам включит мод снова."; break;
+                case "app-updated":
+                    stateTitle.Text = "Яндекс Музыка обновилась"; stateBadge.Text = "МОД СНЯТ ОБНОВЛЕНИЕМ"; stateBadge.ForeColor = InstallerTheme.Accent;
+                    stateBody.Text = "Новая версия приложения проверена: это чистая сборка Яндекса. Резервные копии прошлой версии уйдут в архив, мод включится снова.";
+                    consentLabel.Text = ProtectedNotice; consentLabel.ForeColor = InstallerTheme.Warning; break;
                 case "recovery":
                     stateTitle.Text = "Нужно восстановление"; stateBadge.Text = "ОПЕРАЦИЯ ПРЕРВАНА";
                     stateBody.Text = "Обнаружено незавершённое изменение. Проверенные резервные оригиналы доступны для восстановления.";
@@ -637,12 +649,12 @@ namespace YmucSetup {
         void ToggleAction(object sender, EventArgs e) {
             if (current == null || busy || !toggle.Enabled || !EnsureMusicClosed()) return;
             string state = current.Status, asar = current.Asar, exe = current.Exe;
-            bool updating = state == "update-ready";
-            bool enabling = state == "ready" || state == "ready-protected" || updating;
+            bool updating = state == "update-ready", adopting = state == "app-updated";
+            bool enabling = state == "ready" || state == "ready-protected" || updating || adopting;
             // The one visible action is explicit consent only when its full protected warning is shown.
-            bool consent = state == "ready-protected" && consentLabel.Text == ProtectedNotice && consentLabel.Visible;
+            bool consent = (state == "ready-protected" || adopting) && consentLabel.Text == ProtectedNotice && consentLabel.Visible;
             if (updating) consent = consentLabel.Text == UpdateNotice && consentLabel.Visible;
-            if ((state == "ready-protected" || updating) && !consent) return;
+            if ((state == "ready-protected" || updating || adopting) && !consent) return;
             if (!enabling && state != "enabled" && state != "recovery") return;
             if (state == "recovery" && !Confirm("Восстановить проверенные оригинальные файлы после прерванной операции?")) return;
             RunAsync(updating ? "Обновление мода" : enabling ? "Включение мода" : "Восстановление оригинала", delegate {
@@ -650,6 +662,7 @@ namespace YmucSetup {
                 string fresh = InspectState(asar, exe);
                 if (fresh != state) throw new InvalidOperationException("Состояние приложения изменилось. Нажмите «Проверить статус» и повторите действие.");
                 if (enabling) {
+                    if (adopting) AsarPatcher.AdoptVendorUpdate(asar, exe, LauncherInstall.StaleDir);
                     string result = updating ? AsarPatcher.Update(asar, exe, payload, consent) : AsarPatcher.Enable(asar, exe, payload, consent);
                     if (result != "enabled" || AsarPatcher.ToggleStatus(asar, exe) != "enabled" || !AsarPatcher.TogglePayloadMatches(asar, exe, payload)) throw new InvalidDataException("Итоговая проверка мода не пройдена.");
                     return result;
@@ -659,8 +672,16 @@ namespace YmucSetup {
                 return restored;
             }, delegate(object result, Exception error) {
                 if (error != null) { Message("Операция остановлена:\r\n" + error.Message, MessageBoxIcon.Error); RefreshState(); return; }
-                if (enabling) LaunchOriginal(exe);
-                else { Message("Оригинальные файлы восстановлены. Запустите Яндекс Музыку как обычно.", MessageBoxIcon.Information); RefreshState(); }
+                if (enabling) {
+                    try { LauncherInstall.Install(consent); Log("launcher installed"); }
+                    catch (Exception ex) { Log("launcher error: " + ErrorCategory(ex)); }
+                    LaunchOriginal(exe);
+                }
+                else {
+                    // The user turned the mod off: the shortcut must not turn it back on.
+                    if (state == "enabled") { LauncherInstall.Uninstall(); Log("launcher removed"); }
+                    Message("Оригинальные файлы восстановлены. Запустите Яндекс Музыку как обычно.", MessageBoxIcon.Information); RefreshState();
+                }
             });
         }
         void LaunchOriginal(string exe) {

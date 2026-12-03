@@ -1016,6 +1016,34 @@ public static class AsarPatcher {
             return "enabled";
         }
     }
+    // Yandex Music updated itself over an enabled mod: the live files are a new vendor
+    // build and the transaction's rollback files describe the previous version. Only
+    // when the live pair verifies as an untouched build (no mod files; the executable's
+    // embedded ASAR digest matches this archive) is that stale transaction moved aside
+    // into archiveDir, never deleted, so the mod can be enabled again.
+    public static string AdoptVendorUpdate(string asarPath,string exePath,string archiveDir) {
+        string asar=System.IO.Path.GetFullPath(asarPath),exe=System.IO.Path.GetFullPath(exePath);
+        ValidateToggleLocation(asar,exe);
+        using(var operation=new LockScope(asar)) {
+            ToggleState state=InspectToggle(asar,exe);
+            if(state.Status!="modified"||state.Reason==null||!state.Reason.StartsWith("TOGGLE_LIVE_CHANGED",StringComparison.Ordinal))throw Fail("TOGGLE_ADOPT_REFUSED: Only an application updated over the mod can be adopted.");
+            string journalHash;ToggleJournal j=ToggleJournal.Read(asar,exe,out journalHash);
+            ReadCopySource(asar,exe); // throws unless a clean vendor archive matching the executable
+            string target=System.IO.Path.Combine(System.IO.Path.GetFullPath(archiveDir),j.Id);
+            Directory.CreateDirectory(target);
+            var moves=new List<string>{j.Path};
+            foreach(ToggleMember m in new ToggleMember[]{j.Asar,j.Exe})moves.AddRange(new string[]{m.Backup,m.BackupTemp,m.Stage,m.Displaced,m.RestoreStage});
+            foreach(string file in moves) {
+                if(!Exists(file))continue;PlainFile(file);
+                string dest=System.IO.Path.Combine(target,System.IO.Path.GetFileName(file));
+                if(Exists(dest))throw Fail("TOGGLE_ADOPT_ARCHIVE: Archive already holds "+System.IO.Path.GetFileName(file));
+                File.Move(file,dest);
+            }
+            ToggleState after=InspectToggle(asar,exe);
+            if(after.Status!="ready"&&after.Status!="ready-protected")throw Fail("TOGGLE_ADOPT_VERIFY: The updated application did not verify as clean: "+after.Reason);
+            return after.Status;
+        }
+    }
     public static string Patch(string path,string exe,string payload) {
         path=Path.GetFullPath(path);ValidatePath(path);VerifyExecutable(path,exe);
         if(String.IsNullOrEmpty(payload))throw Fail("Payload directory is required.");

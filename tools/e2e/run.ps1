@@ -24,11 +24,7 @@ function Shot($file) {
 }
 function Sha($p) { (Get-FileHash -Algorithm SHA256 -LiteralPath $p).Hash.ToLower() }
 
-try {
-  # 1. Official Yandex Music from the WinGet manifest.
-  $h = @{ 'User-Agent' = 'ymuc-ci' }; if ($env:GH_TOKEN) { $h.Authorization = "Bearer $env:GH_TOKEN" }
-  $dirs = Invoke-RestMethod 'https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/y/Yandex/Music' -Headers $h
-  $ver = $dirs | Where-Object { $_.type -eq 'dir' -and $_.name -match '^\d+(\.\d+)+$' } | ForEach-Object { $_.name } | Sort-Object { [version]$_ } | Select-Object -Last 1
+function Get-YandexInstaller($ver, $h) {
   $raw = $h.Clone(); $raw.Accept = 'application/vnd.github.raw'
   $yaml = $null
   for ($i = 0; $i -lt 5 -and -not $yaml; $i++) {
@@ -42,12 +38,23 @@ try {
   $block = $blocks | Where-Object { $_ -match [regex]::Escape($url) } | Select-Object -First 1
   $sha = [regex]::Match($(if ($block) { $block } else { $yaml }), 'InstallerSha256:\s*([0-9A-Fa-f]{64})').Groups[1].Value.ToLower()
   Write-Host "Yandex Music $ver : $url"
-  $inst = Join-Path $env:RUNNER_TEMP 'yandex-music-setup.exe'
+  $inst = Join-Path $env:RUNNER_TEMP "yandex-music-setup-$ver.exe"
   Invoke-WebRequest $url -OutFile $inst -UseBasicParsing
   Check ((Sha $inst) -eq $sha) "официальный установщик Яндекс Музыки $ver, SHA-256 из WinGet" $sha
+  return $inst
+}
+function Stop-Music { Get-Process | Where-Object { $_.Path -like '*YandexMusic*' -or $_.ProcessName -like '*Яндекс*' } | Stop-Process -Force -ErrorAction SilentlyContinue }
+
+try {
+  # 1. Official Yandex Music from the WinGet manifest.
+  $h = @{ 'User-Agent' = 'ymuc-ci' }; if ($env:GH_TOKEN) { $h.Authorization = "Bearer $env:GH_TOKEN" }
+  $dirs = Invoke-RestMethod 'https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/y/Yandex/Music' -Headers $h
+  $versions = @($dirs | Where-Object { $_.type -eq 'dir' -and $_.name -match '^\d+(\.\d+)+$' } | ForEach-Object { $_.name } | Sort-Object { [version]$_ })
+  $ver = $versions[-1]; $prevVer = $versions[-2]
+  $inst = Get-YandexInstaller $ver $h
   $p = Start-Process $inst -ArgumentList '/S' -PassThru; $p.WaitForExit(600000) | Out-Null
   Start-Sleep 5
-  Get-Process | Where-Object { $_.Path -like '*YandexMusic*' -or $_.ProcessName -like '*Яндекс*' } | Stop-Process -Force -ErrorAction SilentlyContinue
+  Stop-Music
   $asar = Get-ChildItem "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Recurse -Filter app.asar -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'Yandex|Яндекс' } | Select-Object -First 1 -ExpandProperty FullName
   Check ([bool]$asar) 'Яндекс Музыка установлена' $asar
   $app = Split-Path (Split-Path $asar)
@@ -101,6 +108,46 @@ try {
   # 5. Restore the originals.
   $d = $P::Disable($asar, $exe)
   Check ($d -match '^ready' -and (Sha $asar) -eq $origAsar -and (Sha $exe) -eq $origExe) 'отключение вернуло оригинальные файлы байт в байт' $d
+
+  # 6. Launcher: Yandex Music updates itself over the mod (a real, different vendor build is
+  #    installed by its own NSIS installer), then the «Яндекс Музыка UnCensored» shortcut runs.
+  $L = $asm.GetType('YmucSetup.LauncherInstall', $true)
+  $NS = [Reflection.BindingFlags]'NonPublic,Static'
+  $L.GetMethod('Install', $NS).Invoke($null, @($true))
+  $launcherExe = $L.GetProperty('LauncherExe', $NS).GetValue($null)
+  $startLnk = $L.GetProperty('StartMenuShortcut', $NS).GetValue($null)
+  $deskLnk = $L.GetProperty('DesktopShortcut', $NS).GetValue($null)
+  Check ((Test-Path $launcherExe) -and (Sha $launcherExe) -eq (Sha (Resolve-Path $Setup).Path)) 'запускатель скопирован в %LOCALAPPDATA%\YMUC' $launcherExe
+  Check ((Test-Path $startLnk) -and (Test-Path $deskLnk)) 'ярлыки «Яндекс Музыка UnCensored»: меню Пуск и рабочий стол'
+  $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($startLnk)
+  Check ($lnk.TargetPath -eq $launcherExe -and $lnk.Arguments -eq '--launch') 'ярлык ведёт на запускатель' "$($lnk.TargetPath) $($lnk.Arguments)"
+  Check ($P::Enable($asar, $exe, $payload, $true) -eq 'enabled') 'мод снова включён перед обновлением приложения'
+  $prevInst = Get-YandexInstaller $prevVer $h
+  $p = Start-Process $prevInst -ArgumentList '/S' -PassThru; $p.WaitForExit(600000) | Out-Null
+  Start-Sleep 8; Stop-Music; Start-Sleep 3
+  $exe = Get-ChildItem $app -Filter *.exe | Where-Object { $_.Name -notmatch 'Uninstall|Update|elevate' } | Sort-Object Length -Descending | Select-Object -First 1 -ExpandProperty FullName
+  $after = $P::ToggleStatus($asar, $exe); $why = $P::ToggleDiagnose($asar, $exe)
+  Check ((Sha $asar) -ne $origAsar -or (Sha $exe) -ne $origExe) "поверх мода установлена другая сборка Яндекс Музыки ($prevVer)" "$after / $why"
+  $ui = Start-Process (Resolve-Path $Setup).Path -PassThru; Start-Sleep 8; Shot 'setup-after-app-update.png'
+  Stop-Process -Id $ui.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 2
+  $lp = Start-Process $launcherExe -ArgumentList '--launch', '--', '--remote-debugging-port=9222' -PassThru
+  $exited = $lp.WaitForExit(240000)
+  if (-not $exited) { Shot 'launcher-stuck.png'; Stop-Process -Id $lp.Id -Force -ErrorAction SilentlyContinue }
+  Check $exited 'запускатель отработал без вопросов и закрылся' $(if ($exited) { "exit $($lp.ExitCode)" } else { 'timeout' })
+  Check ($P::ToggleStatus($asar, $exe) -eq 'enabled' -and $P::TogglePayloadMatches($asar, $exe, $payload)) 'после обновления приложения мод включён снова' "$($P::ToggleStatus($asar, $exe)) / $($P::ToggleDiagnose($asar, $exe))"
+  $stale = Join-Path (Split-Path $launcherExe) 'stale'
+  $kept = @(Get-ChildItem $stale -Recurse -File -ErrorAction SilentlyContinue).Count
+  Write-Host "archived stale rollback files: $kept"
+  if ($why -like 'TOGGLE_LIVE_CHANGED*') { Check ($kept -ge 2) 'резервные копии прошлой версии перенесены в архив, не удалены' "$kept" }
+  Start-Sleep 30
+  Check ([bool](Get-Process | Where-Object { $_.Path -eq $exe })) 'запускатель открыл Яндекс Музыку'
+  node tools/e2e/cdp.mjs 9222 $Out launcher
+  Check ($LASTEXITCODE -eq 0) 'DevTools после запуска ярлыком: панель мода работает' "exit $LASTEXITCODE"
+  Shot 'desktop-launcher.png'
+  Stop-Music; Start-Sleep 4
+  $d = $P::Disable($asar, $exe)
+  $L.GetMethod('Uninstall', $NS).Invoke($null, @())
+  Check ($d -match '^ready' -and -not (Test-Path $startLnk) -and -not (Test-Path $deskLnk)) 'отключение мода убирает ярлыки запускателя' $d
 } catch {
   Check $false 'сценарий без исключений' ($_ | Out-String)
   Shot 'desktop-error.png'

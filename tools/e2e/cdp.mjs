@@ -1,7 +1,7 @@
 // DevTools checks against the running Yandex Music: the mod's settings host exists,
 // the gear opens the panel. Screenshots go to <out>. Usage: node cdp.mjs <port> <out>
 import fs from 'node:fs';
-const [port, out] = process.argv.slice(2);
+const [port, out, prefix = 'app'] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let targets = [];
 for (let i = 0; i < 30 && !targets.some(t => t.type === 'page' && t.url.startsWith('music-application://')); i++) {
@@ -24,7 +24,7 @@ for (let i = 0; i < 30 && !host?.present; i++) {
   if (!host?.present) await sleep(1000);
 }
 check(host?.present, 'хост настроек мода на странице', JSON.stringify(host));
-await shot('app-start.png');
+await shot(prefix + '-start.png');
 if (host?.present) {
   // The gear is the host's first visible box (closed shadow root): click its centre.
   const x = host.x + host.w - 23, y = host.y + 23;
@@ -32,7 +32,7 @@ if (host?.present) {
   await sleep(1500);
   const after = await ev(`(()=>{const r=document.getElementById('ymuc-desktop-settings-root').getBoundingClientRect();return {w:r.width,h:r.height}})()`);
   check(after && after.h > 200, 'шестерёнка открывает окно настроек', JSON.stringify(after));
-  await shot('app-panel.png');
+  await shot(prefix + '-panel.png');
 }
 ws.close();
 process.exit(fails ? 1 : 0);
