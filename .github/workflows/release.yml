@@ -1,12 +1,11 @@
 name: Build and release
 
-# Every push builds the setup and runs the end-to-end check on a real Windows machine
+# Every push (any branch) builds the setup and runs the end-to-end check on a real Windows machine
 # with the official Yandex Music. A new VERSION on main is published as release
 # v<VERSION> with the stable asset YandexMusic-UnCensored-Setup.exe; installed copies
 # offer the update in the mod panel.
 on:
   push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
