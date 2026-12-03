@@ -123,10 +123,20 @@ try {
   Check ($lnk.Path -eq $launcherExe -and $lnk.Arguments -eq '--launch') 'ярлык ведёт на запускатель' "$($lnk.Path) $($lnk.Arguments) / $(Split-Path $startLnk -Leaf)"
   Check ($P::Enable($asar, $exe, $payload, $true) -eq 'enabled') 'мод снова включён перед обновлением приложения'
   $prevInst = Get-YandexInstaller $prevVer $h
+  # Keep the mod's rollback files: some updaters replace only the changed files and leave them,
+  # which is the case AdoptVendorUpdate exists for. They are put back after the vendor install.
+  $side = Join-Path $env:RUNNER_TEMP 'ymuc-sidecars'; Remove-Item $side -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $side | Out-Null
+  Get-ChildItem $app, (Split-Path $asar) -File | Where-Object { $_.Name -like '*.ymuc-toggle.*' } | ForEach-Object { Copy-Item $_.FullName (Join-Path $side ((Split-Path $_.DirectoryName -Leaf) + '__' + $_.Name)) }
   $vendor = Start-Process $prevInst -ArgumentList '/S' -PassThru; $vendor.WaitForExit(600000) | Out-Null
   Start-Sleep 8; Stop-Music; Start-Sleep 3
   $exe = Get-ChildItem $app -Filter *.exe | Where-Object { $_.Name -notmatch 'Uninstall|Update|elevate' } | Sort-Object Length -Descending | Select-Object -First 1 -ExpandProperty FullName
   $after = $P::ToggleStatus($asar, $exe); $why = $P::ToggleDiagnose($asar, $exe)
+  Write-Host "vendor install left: $after / $why"
+  if ($after -like 'ready*') {
+    Get-ChildItem $side -File | ForEach-Object { $parts = $_.Name -split '__', 2; $dir = if ($parts[0] -eq 'resources') { Split-Path $asar } else { $app }; Copy-Item $_.FullName (Join-Path $dir $parts[1]) }
+    $after = $P::ToggleStatus($asar, $exe); $why = $P::ToggleDiagnose($asar, $exe)
+  }
+  Check ($why -like 'TOGGLE_LIVE_CHANGED*') 'новая версия приложения со старыми резервными копиями: «Яндекс Музыка обновилась»' "$after / $why"
   Check ((Sha $asar) -ne $origAsar -or (Sha $exe) -ne $origExe) "поверх мода установлена другая сборка Яндекс Музыки ($prevVer)" "$after / $why"
   $ui = Start-Process (Resolve-Path $Setup).Path -PassThru; Start-Sleep 8; Shot 'setup-after-app-update.png'
   Stop-Process -Id $ui.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 2
