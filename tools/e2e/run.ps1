@@ -62,6 +62,11 @@ try {
   $st = $P::ToggleStatus($asar, $exe)
   Check ($st -eq 'ready' -or $st -eq 'ready-protected') 'установщик видит чистую Яндекс Музыку' "$st / $($P::ToggleDiagnose($asar, $exe))"
 
+  # The setup window itself (what users see), on the clean app.
+  $ui = Start-Process (Resolve-Path $Setup).Path -PassThru; Start-Sleep 8; Shot 'setup-ready.png'
+  Check (-not $ui.HasExited) 'окно установщика открывается'
+  Stop-Process -Id $ui.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 2
+
   # 3. Enable and start.
   $r = $P::Enable($asar, $exe, $payload, $true)
   Check ($r -eq 'enabled' -and $P::TogglePayloadMatches($asar, $exe, $payload)) 'мод включён, файлы мода проверены' $r
