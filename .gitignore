@@ -1,0 +1,6 @@
+/dist/
+/refs/
+/refs.zip
+/e2e/
+__pycache__/
+.DS_Store

@@ -1,0 +1,13 @@
+#ymuc-addon-settings-root { position:fixed;top:62px;right:16px;z-index:2147483647;font:13px/1.45 "Segoe UI",system-ui,sans-serif;color:#f4f4f0;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:calc(100vw - 32px);pointer-events:none;color-scheme:dark; }
+#ymuc-addon-settings-root button { background:#151617;color:#d9ff65;border:1px solid #444941;border-radius:8px;padding:8px 11px;font:inherit;cursor:pointer; }
+#ymuc-addon-settings-root button:hover,#ymuc-addon-settings-root button[aria-pressed="true"] { background:#2e3520;border-color:#abc944; }
+#ymuc-addon-settings-root button:focus-visible,#ymuc-addon-settings-root input:focus-visible { outline:2px solid #d9ff65;outline-offset:3px; }
+#ymuc-addon-settings-root .ymuc-addon-panel { pointer-events:auto;box-sizing:border-box;width:min(338px,calc(100vw - 32px));max-height:calc(100dvh - 116px);overflow:auto;padding:16px;background:#191a1e;border:1px solid #444941;border-radius:13px;box-shadow:0 12px 35px #0009; }
+#ymuc-addon-settings-root .ymuc-addon-panel[hidden] {display:none!important;}
+#ymuc-addon-settings-root .ymuc-addon-toggle {pointer-events:auto;}
+#ymuc-addon-settings-root p {color:#b4b8be;font-size:12px;margin:8px 0;}
+#ymuc-addon-settings-root label {display:flex;align-items:center;gap:7px;margin:10px 0;}
+#ymuc-addon-settings-root input {accent-color:#d9ff65;}
+#ymuc-addon-settings-root .ymuc-addon-modes {display:flex;gap:6px;flex-wrap:wrap;}
+#ymuc-addon-settings-root .ymuc-addon-intensity {flex-wrap:wrap;}
+#ymuc-addon-settings-root .ymuc-addon-intensity input {min-width:80px;flex:1;}

@@ -1,0 +1,69 @@
+name: Build and release
+
+# Every push builds the setup and runs the end-to-end check on a real Windows machine
+# with the official Yandex Music. A new VERSION on main is published as release
+# v<VERSION> with the stable asset YandexMusic-UnCensored-Setup.exe; installed copies
+# offer the update in the mod panel.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Read version
+        id: v
+        shell: bash
+        run: |
+          v=$(tr -d '\r\n' < VERSION)
+          [[ "$v" =~ ^[0-9]+(\.[0-9]+){0,3}$ ]] || { echo "::error::bad VERSION '$v'"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: .NET Framework 4.8 reference assemblies
+        shell: pwsh
+        run: |
+          Invoke-WebRequest 'https://www.nuget.org/api/v2/package/Microsoft.NETFramework.ReferenceAssemblies.net48/1.0.3' -OutFile refs.zip
+          Expand-Archive refs.zip refs
+          "YMUC_NET48_REFS=$PWD\refs\build\.NETFramework\v4.8" >> $env:GITHUB_ENV
+
+      - name: Build setup
+        run: python launcher/build.py dist/YandexMusic-UnCensored-Setup.exe
+
+      - name: End-to-end check with the official Yandex Music
+        shell: powershell
+        run: .\tools\e2e\run.ps1 -Setup dist\YandexMusic-UnCensored-Setup.exe -Out e2e
+
+      - name: Keep check results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-${{ steps.v.outputs.version }}
+          path: |
+            e2e
+            dist
+
+      - name: Publish release
+        if: github.ref == 'refs/heads/main' && steps.v.outputs.exists != 'true'
+        shell: bash
+        run: |
+          v=${{ steps.v.outputs.version }}
+          cd dist && sha256sum YandexMusic-UnCensored-Setup.exe | tee YandexMusic-UnCensored-Setup.exe.sha256 && cd ..
+          awk -v v="$v" '$0 ~ "^## "v"( |$)" {on=1; next} /^## / {if(on) exit} on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "Версия $v" > notes.md
+          gh release create "v$v" dist/YandexMusic-UnCensored-Setup.exe dist/YandexMusic-UnCensored-Setup.exe.sha256 \
+            --title "v$v" --notes-file notes.md --latest
