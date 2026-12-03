@@ -149,7 +149,8 @@ try {
   $L.GetMethod('Uninstall', $NS).Invoke($null, @())
   Check ($d -match '^ready' -and -not (Test-Path $startLnk) -and -not (Test-Path $deskLnk)) 'отключение мода убирает ярлыки запускателя' $d
 } catch {
-  Check $false 'сценарий без исключений' ($_ | Out-String)
+  $inner = $_.Exception; $chain = ''; while ($inner) { $chain += "`n  -> " + $inner.GetType().FullName + ': ' + $inner.Message; if ($inner.StackTrace) { $chain += "`n" + $inner.StackTrace }; $inner = $inner.InnerException }
+  Check $false 'сценарий без исключений' (($_ | Out-String) + $chain)
   Shot 'desktop-error.png'
 }
 $results | ConvertTo-Json | Set-Content (Join-Path $Out 'results.json') -Encoding UTF8
