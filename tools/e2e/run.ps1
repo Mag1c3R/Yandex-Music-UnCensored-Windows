@@ -52,7 +52,7 @@ try {
   $versions = @($dirs | Where-Object { $_.type -eq 'dir' -and $_.name -match '^\d+(\.\d+)+$' } | ForEach-Object { $_.name } | Sort-Object { [version]$_ })
   $ver = $versions[-1]; $prevVer = $versions[-2]
   $inst = Get-YandexInstaller $ver $h
-  $p = Start-Process $inst -ArgumentList '/S' -PassThru; $p.WaitForExit(600000) | Out-Null
+  $vendor = Start-Process $inst -ArgumentList '/S' -PassThru; $vendor.WaitForExit(600000) | Out-Null
   Start-Sleep 5
   Stop-Music
   $asar = Get-ChildItem "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Recurse -Filter app.asar -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'Yandex|Яндекс' } | Select-Object -First 1 -ExpandProperty FullName
@@ -123,7 +123,7 @@ try {
   Check ($lnk.Path -eq $launcherExe -and $lnk.Arguments -eq '--launch') 'ярлык ведёт на запускатель' "$($lnk.Path) $($lnk.Arguments) / $(Split-Path $startLnk -Leaf)"
   Check ($P::Enable($asar, $exe, $payload, $true) -eq 'enabled') 'мод снова включён перед обновлением приложения'
   $prevInst = Get-YandexInstaller $prevVer $h
-  $p = Start-Process $prevInst -ArgumentList '/S' -PassThru; $p.WaitForExit(600000) | Out-Null
+  $vendor = Start-Process $prevInst -ArgumentList '/S' -PassThru; $vendor.WaitForExit(600000) | Out-Null
   Start-Sleep 8; Stop-Music; Start-Sleep 3
   $exe = Get-ChildItem $app -Filter *.exe | Where-Object { $_.Name -notmatch 'Uninstall|Update|elevate' } | Sort-Object Length -Descending | Select-Object -First 1 -ExpandProperty FullName
   $after = $P::ToggleStatus($asar, $exe); $why = $P::ToggleDiagnose($asar, $exe)
