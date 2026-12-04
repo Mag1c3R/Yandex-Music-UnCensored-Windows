@@ -1,5 +1,5 @@
 // DevTools checks against the running Yandex Music: the mod's settings host exists,
-// the gear opens the panel. Screenshots go to <out>. Usage: node cdp.mjs <port> <out>
+// the gear opens the panel, the restored-tracks layer owns fetch. Screenshots go to <out>. Usage: node cdp.mjs <port> <out>
 import fs from 'node:fs';
 const [port, out, prefix = 'app'] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -33,6 +33,21 @@ if (host?.present) {
   const after = await ev(`(()=>{const r=document.getElementById('ymuc-desktop-settings-root').getBoundingClientRect();return {w:r.width,h:r.height}})()`);
   check(after && after.h > 200, 'шестерёнка открывает окно настроек', JSON.stringify(after));
   await shot(prefix + '-panel.png');
+}
+// Restored-tracks layer (renderer/source/restore.js): present in the main world, owns fetch.
+const rs = await ev(`(()=>({installed:!!window.__ymucRestoreInstalled,status:window.__ymucRestoreStatus?.()}))()`);
+check(rs?.installed && rs.status?.hooked, 'слой восстановления треков подключён и перехватывает fetch', JSON.stringify(rs));
+if (rs?.installed && prefix === 'app') {
+  // A test catalogue: CUPSIZE album 24720439 has 1 track left on Yandex, 11 in the v2 data.
+  const cut = ['110945082','110945083','110945084','110945085','110945087','110945088','110945089','110945090','110945091','110945092','110945093'];
+  await ev(`window.postMessage({channel:'fk-browser-v1',side:'extension',type:'catalog',enabled:true,revision:0,error:'',ids:${JSON.stringify(cut)},syntheticIds:[],
+    meta:{tracks:{},albums:{'24720439':{volumes:[${JSON.stringify(cut)}]}},artistsInsertions:{},names:{},durations:{}}},location.origin);true`);
+  await sleep(500);
+  const nav = await ev(`(()=>{try{if(window.next?.router?.push){window.next.router.push('/album/24720439');return 'next'}}catch(e){return 'error '+e.message}return 'no-router'})()`);
+  await sleep(10000);
+  const r = await ev(`(()=>({url:location.href,status:window.__ymucRestoreStatus?.(),rows:[...document.querySelectorAll('[class*="CommonTrack_root"]')].map(x=>(/disabled/.test(x.className)?'GREY ':'ok ')+(x.innerText||'').replace(/\\n/g,' ').slice(0,40))}))()`);
+  console.log('INFO restore nav=' + nav + ' ' + JSON.stringify(r));
+  await shot(prefix + '-restore.png');
 }
 ws.close();
 process.exit(fails ? 1 : 0);
