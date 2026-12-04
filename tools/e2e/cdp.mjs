@@ -43,9 +43,13 @@ if (rs?.installed && prefix === 'app') {
   await ev(`window.postMessage({channel:'fk-browser-v1',side:'extension',type:'catalog',enabled:true,revision:0,error:'',ids:${JSON.stringify(cut)},syntheticIds:[],
     meta:{tracks:{},albums:{'24720439':{volumes:[${JSON.stringify(cut)}]}},artistsInsertions:{},names:{},durations:{}}},location.origin);true`);
   await sleep(500);
-  const nav = await ev(`(()=>{try{if(window.next?.router?.push){window.next.router.push('/album/24720439');return 'next'}}catch(e){return 'error '+e.message}return 'no-router'})()`);
+  // Count API calls the app makes through window.fetch (the layer sees only those), then move
+  // to another section by clicking one of the app's own links (client-side navigation).
+  const nav = await ev(`(()=>{const f=window.fetch;window.__e2eApi=[];window.fetch=function(i){try{const u=typeof i==='string'?i:i&&i.url||String(i);if(/api\\.music\\.yandex/.test(u))window.__e2eApi.push(u.replace(/^https:\\/\\/[^/]+/,'').slice(0,70))}catch{}return f.apply(this,arguments)};
+    const here=location.pathname;const a=[...document.querySelectorAll('a[href^="/"]')].find(x=>x.offsetParent&&x.getAttribute('href')!==here&&!/^\\/(?:$|#)/.test(x.getAttribute('href')));
+    if(!a)return 'no-link';a.click();return 'click '+a.getAttribute('href')})()`);
   await sleep(10000);
-  const r = await ev(`(()=>({url:location.href,status:window.__ymucRestoreStatus?.(),rows:[...document.querySelectorAll('[class*="CommonTrack_root"]')].map(x=>(/disabled/.test(x.className)?'GREY ':'ok ')+(x.innerText||'').replace(/\\n/g,' ').slice(0,40))}))()`);
+  const r = await ev(`(()=>({url:location.href,api:(window.__e2eApi||[]).slice(0,12),apiCount:(window.__e2eApi||[]).length,status:window.__ymucRestoreStatus?.(),rows:[...document.querySelectorAll('[class*="CommonTrack_root"]')].map(x=>(/disabled/.test(x.className)?'GREY ':'ok ')+(x.innerText||'').replace(/\\n/g,' ').slice(0,40))}))()`);
   console.log('INFO restore nav=' + nav + ' ' + JSON.stringify(r));
   await shot(prefix + '-restore.png');
 }
