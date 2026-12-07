@@ -8,7 +8,7 @@ const EXTRAS=C.supplementalCatalog(supplemental);
 function encodeAudio(bytes){const parts=[];for(let i=0;i<bytes.length;i+=32768)parts.push(String.fromCharCode(...bytes.subarray(i,i+32768)));return btoa(parts.join(''))}
 const LEGACY='https://raw.githubusercontent.com/Hazzz895/FckCensorData/refs/heads/main/';
 const V2='https://raw.githubusercontent.com/fcensor-data/FkCensorData/refs/heads/main/';
-const OWN='https://raw.githubusercontent.com/Iakovyt/Yandex-Music-UnCensored-Data/refs/heads/main/';
+const OWN='https://raw.githubusercontent.com/Mag1c3R/Yandex-Music-UnCensored-Data/refs/heads/main/';
 const SOURCES=new Set([LEGACY+'list.json',V2+'list_v2.json',LEGACY+'README.md',V2+'README.md',OWN+'index.json',OWN+'catalog.json']);
 const TTL=6*60*60*1000, PARTIAL_TTL=5*60*1000, RETRY=60000;
 const MAX_AUDIO=24*1024*1024, MAX_CATALOG=2*1024*1024;

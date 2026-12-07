@@ -15,7 +15,7 @@ const C=require('../../payload/service/core.js');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'ymuc-qa-native-audio-'));
 app.setPath('userData',profile);app.setPath('sessionData',profile);
 const root='https://raw.githubusercontent.com/';
-const own=root+'Iakovyt/Yandex-Music-UnCensored-Data/refs/heads/main/';
+const own=root+'Mag1c3R/Yandex-Music-UnCensored-Data/refs/heads/main/';
 const legacy=root+'Hazzz895/FckCensorData/refs/heads/main/';
 const v2=root+'fcensor-data/FkCensorData/refs/heads/main/';
 const ID='42424242';
